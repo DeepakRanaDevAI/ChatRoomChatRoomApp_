@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Socket.IO Chat Rooms</title>
+    <style>
+      :root {
+        --bg: #f5efe5;
+        --panel: rgba(255, 252, 247, 0.92);
+        --panel-strong: #fffaf2;
+        --ink: #1f2933;
+        --muted: #6b7280;
+        --accent: #cf5c36;
+        --accent-dark: #9a3412;
+        --border: rgba(31, 41, 51, 0.12);
+        --self: #fde7d9;
+        --other: #ffffff;
+        --system: #e9f2ff;
+        --shadow: 0 18px 40px rgba(83, 56, 44, 0.15);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at top left, rgba(207, 92, 54, 0.22), transparent 26%),
+          radial-gradient(circle at bottom right, rgba(59, 130, 246, 0.18), transparent 28%),
+          linear-gradient(135deg, #f6efe2 0%, #efe4d3 100%);
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+
+      .shell {
+        width: min(960px, 100%);
+        min-height: 680px;
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        border-radius: 28px;
+        overflow: hidden;
+        background: var(--panel);
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        box-shadow: var(--shadow);
+        backdrop-filter: blur(16px);
+      }
+
+      .sidebar {
+        padding: 32px 24px;
+        background:
+          linear-gradient(160deg, rgba(207, 92, 54, 0.95), rgba(154, 52, 18, 0.92)),
+          #cf5c36;
+        color: #fff8f4;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+
+      .brand h1 {
+        margin: 0 0 10px;
+        font-size: 2rem;
+        line-height: 1;
+      }
+
+      .brand p,
+      .status p {
+        margin: 0;
+        color: rgba(255, 248, 244, 0.86);
+        line-height: 1.55;
+      }
+
+      .card {
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 20px;
+        padding: 20px;
+      }
+
+      .card h2 {
+        margin: 0 0 16px;
+        font-size: 1rem;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+
+      .field label {
+        font-size: 0.92rem;
+        font-weight: 600;
+      }
+
+      .field input,
+      .field select,
+      .composer input {
+        border: 1px solid transparent;
+        border-radius: 14px;
+        padding: 14px 16px;
+        font: inherit;
+        outline: none;
+        transition: border-color 0.2s ease, transform 0.2s ease;
+      }
+
+      .field input,
+      .field select {
+        background: rgba(255, 255, 255, 0.94);
+        color: var(--ink);
+      }
+
+      .field input:focus,
+      .field select:focus,
+      .composer input:focus {
+        border-color: rgba(207, 92, 54, 0.7);
+        transform: translateY(-1px);
+      }
+
+      button {
+        border: 0;
+        border-radius: 14px;
+        padding: 14px 18px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        transition: transform 0.2s ease, opacity 0.2s ease, background 0.2s ease;
+      }
+
+      button:hover {
+        transform: translateY(-1px);
+      }
+
+      .join-btn {
+        width: 100%;
+        background: #fff5ee;
+        color: var(--accent-dark);
+      }
+
+      .join-btn:disabled,
+      .send-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      .chat {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        background: var(--panel-strong);
+      }
+
+      .chat-header {
+        padding: 28px 28px 18px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .chat-header h2 {
+        margin: 0;
+        font-size: 1.5rem;
+      }
+
+      .chat-header p {
+        margin: 6px 0 0;
+        color: var(--muted);
+      }
+
+      .badge {
+        padding: 10px 14px;
+        border-radius: 999px;
+        background: rgba(207, 92, 54, 0.12);
+        color: var(--accent-dark);
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .messages {
+        padding: 24px 28px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .message {
+        max-width: min(75%, 520px);
+        padding: 14px 16px;
+        border-radius: 20px;
+        line-height: 1.45;
+        box-shadow: 0 8px 20px rgba(31, 41, 51, 0.06);
+        animation: pop-in 0.2s ease;
+      }
+
+      .message strong {
+        display: block;
+        margin-bottom: 4px;
+      }
+
+      .message.self {
+        align-self: flex-end;
+        background: var(--self);
+      }
+
+      .message.other {
+        align-self: flex-start;
+        background: var(--other);
+      }
+
+      .message.system {
+        align-self: center;
+        max-width: 90%;
+        background: var(--system);
+        color: #1d4f91;
+        text-align: center;
+      }
+
+      .composer {
+        padding: 20px 28px 28px;
+        border-top: 1px solid var(--border);
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 14px;
+      }
+
+      .composer input {
+        background: #ffffff;
+        border-color: rgba(31, 41, 51, 0.08);
+      }
+
+      .send-btn {
+        background: var(--accent);
+        color: #fff;
+        min-width: 126px;
+      }
+
+      .empty-state {
+        margin: auto;
+        text-align: center;
+        color: var(--muted);
+        max-width: 360px;
+        line-height: 1.6;
+      }
+
+      @keyframes pop-in {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @media (max-width: 840px) {
+        .shell {
+          grid-template-columns: 1fr;
+        }
+
+        .sidebar {
+          padding-bottom: 12px;
+        }
+      }
+
+      @media (max-width: 560px) {
+        body {
+          padding: 12px;
+        }
+
+        .shell {
+          min-height: calc(100vh - 24px);
+          border-radius: 22px;
+        }
+
+        .chat-header,
+        .messages,
+        .composer {
+          padding-left: 18px;
+          padding-right: 18px;
+        }
+
+        .composer {
+          grid-template-columns: 1fr;
+        }
+
+        .message {
+          max-width: 92%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <h1>RoomTalk</h1>
+          <p>Join a room, chat instantly, and watch messages sync live across browser windows.</p>
+        </div>
+
+        <section class="card">
+          <h2>Join a chat room</h2>
+          <form id="join-form">
+            <div class="field">
+              <label for="username">Username</label>
+              <input id="username" type="text" placeholder="Enter your name" required />
+            </div>
+            <div class="field">
+              <label for="room">Room</label>
+              <select id="room" required>
+                <option value="">Select a room</option>
+                <option value="General">General</option>
+                <option value="Developers">Developers</option>
+                <option value="Design">Design</option>
+                <option value="Support">Support</option>
+              </select>
+            </div>
+            <button class="join-btn" type="submit">Join Room</button>
+          </form>
+        </section>
+
+        <section class="card status">
+          <h2>Session</h2>
+          <p id="session-text">Not connected yet. Choose a username and room to begin.</p>
+        </section>
+      </aside>
+
+      <main class="chat">
+        <header class="chat-header">
+          <div>
+            <h2>Live Conversation</h2>
+            <p id="room-text">Waiting for you to join a room.</p>
+          </div>
+          <span class="badge" id="user-badge">Offline</span>
+        </header>
+
+        <section class="messages" id="messages">
+          <div class="empty-state" id="empty-state">
+            Messages from your room will appear here. Open this page in two browser windows to test the real-time flow.
+          </div>
+        </section>
+
+        <form class="composer" id="message-form">
+          <input
+            id="message-input"
+            type="text"
+            placeholder="Type your message here"
+            autocomplete="off"
+            disabled
+          />
+          <button class="send-btn" type="submit" disabled>Send</button>
+        </form>
+      </main>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+
+      const joinForm = document.getElementById("join-form");
+      const messageForm = document.getElementById("message-form");
+      const usernameInput = document.getElementById("username");
+      const roomSelect = document.getElementById("room");
+      const messageInput = document.getElementById("message-input");
+      const messages = document.getElementById("messages");
+      const emptyState = document.getElementById("empty-state");
+      const sessionText = document.getElementById("session-text");
+      const roomText = document.getElementById("room-text");
+      const userBadge = document.getElementById("user-badge");
+      const sendButton = messageForm.querySelector("button");
+
+      let currentUser = "";
+      let currentRoom = "";
+
+      const appendMessage = ({ sender, text }) => {
+        if (emptyState) {
+          emptyState.remove();
+        }
+
+        const item = document.createElement("article");
+        const isSystem = sender === "System";
+        const isSelf = sender === currentUser;
+
+        item.className = `message ${isSystem ? "system" : isSelf ? "self" : "other"}`;
+        item.innerHTML = isSystem
+          ? `<span>${text}</span>`
+          : `<strong>${sender}</strong><span>${text}</span>`;
+
+        messages.appendChild(item);
+        messages.scrollTop = messages.scrollHeight;
+      };
+
+      const resetMessages = () => {
+        messages.innerHTML = "";
+      };
+
+      const setChatEnabled = (enabled) => {
+        messageInput.disabled = !enabled;
+        sendButton.disabled = !enabled;
+      };
+
+      joinForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        const username = usernameInput.value.trim();
+        const room = roomSelect.value.trim();
+
+        if (!username || !room) {
+          return;
+        }
+
+        currentUser = username;
+        currentRoom = room;
+        resetMessages();
+
+        socket.emit("join", { username, room });
+
+        sessionText.textContent = `${username} is active in the ${room} room.`;
+        roomText.textContent = `Connected to ${room}.`;
+        userBadge.textContent = username;
+        setChatEnabled(true);
+        messageInput.focus();
+      });
+
+      messageForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        const text = messageInput.value.trim();
+
+        if (!text || !currentUser || !currentRoom) {
+          return;
+        }
+
+        socket.emit("sendMessage", {
+          text
+        });
+
+        messageInput.value = "";
+        messageInput.focus();
+      });
+
+      socket.on("message", (payload) => {
+        appendMessage(payload);
+      });
+    </script>
+  </body>
+</html>
